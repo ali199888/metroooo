@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="fa">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no" />
+  <title>AR مسیر مترو — Ali3D</title>
+
+  <!-- A-Frame -->
+  <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+  <!-- AR.js for A-Frame (marker-based) -->
+  <script src="https://raw.githack.com/AR-js-org/AR.js/master/aframe/build/aframe-ar.js"></script>
+
+  <style>
+    body { margin:0; overflow:hidden; direction:rtl; font-family: Tahoma, Arial; }
+    #notice {
+      position: absolute; left: 8px; top: 8px; z-index: 2;
+      background: rgba(0,0,0,0.5); color: #fff; padding:8px 12px; border-radius:8px;
+    }
+  </style>
+</head>
+<body>
+  <div id="notice">دوربین را به سمت مارکر چاپ شده بگیرید — برای خروج دکمه back مرورگر را بزنید</div>
+
+  <a-scene
+    vr-mode-ui="enabled: false"
+    embedded
+    arjs="trackingMethod: best; sourceType: webcam; debugUIEnabled: false;"
+    renderer="logarithmicDepthBuffer: true;"
+  >
+    <!-- تعریف مارکر (از preset hiro استفاده شد؛ می‌توانی از pattern سفارشی هم بسازی) -->
+    <a-marker preset="hiro" id="metro-marker">
+      <!-- مدل یا مجموعه‌ای از اشیاء که مسیر را نمایش می‌دهند -->
+      <!-- مثال: نقاط مسیر به صورت کره‌ها و یک لاین از سیلندرها -->
+      <a-entity id="route-root" position="0 0 0"></a-entity>
+
+      <!-- متن شناسه خط بالا -->
+      <a-text value="مسیر مترو: خط نمونه" align="center" position="0 0.05 0" rotation="-90 0 0" scale="0.5 0.5 0.5"></a-text>
+    </a-marker>
+
+    <a-entity camera></a-entity>
+  </a-scene>
+
+  <script>
+    // --- نمونه نقاط مسیر (محلی نسبت به مارکر) ---
+    // هر زوج [x,y,z] را می‌توانی از روی مدل طراحی یا دستی قرار دهی.
+    const sampleRoute = [
+      {x: -0.3, y: 0.02, z: -0.6},
+      {x: -0.15, y: 0.02, z: -0.4},
+      {x: 0.0, y: 0.02, z: -0.2},
+      {x: 0.15, y: 0.02, z: 0.0},
+      {x: 0.35, y: 0.02, z: 0.2}
+    ];
+
+    // وقتی مارکر حاضر شد، لاین و نقاط مسیر را ایجاد می‌کنیم
+    document.querySelector('#metro-marker').addEventListener('markerFound', () => {
+      const root = document.querySelector('#route-root');
+      if (root.getAttribute('data-built')) return;
+      root.setAttribute('data-built', 'true');
+
+      // نقاط (spheres) برای ایستگاه‌ها
+      sampleRoute.forEach((p, idx) => {
+        const s = document.createElement('a-sphere');
+        s.setAttribute('position', `${p.x} ${p.y} ${p.z}`);
+        s.setAttribute('radius', '0.03');
+        s.setAttribute('segments-width', '12');
+        s.setAttribute('segments-height', '12');
+        s.setAttribute('material', 'opacity:0.95; metalness:0.1; roughness:0.5;');
+        s.setAttribute('class', 'route-node');
+        root.appendChild(s);
+
+        // label کوچک بالای هر ایستگاه
+        const label = document.createElement('a-text');
+        label.setAttribute('value', `ایستگاه ${idx+1}`);
+        label.setAttribute('align', 'center');
+        label.setAttribute('position', `${p.x} ${p.y + 0.08} ${p.z}`);
+        label.setAttribute('rotation', '-90 0 0');
+        label.setAttribute('scale', '0.35 0.35 0.35');
+        root.appendChild(label);
+      });
+
+      // لوله/تکه‌های بین نقاط (سیلندرهای کوچک) برای تصویر کردن مسیر
+      for (let i = 0; i < sampleRoute.length - 1; i++) {
+        const a = sampleRoute[i], b = sampleRoute[i+1];
+        const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+        const dist = Math.sqrt(dx*dx + dy*dy + dz*dz);
+
+        // میانه
+        const mx = (a.x + b.x)/2, my = (a.y + b.y)/2, mz = (a.z + b.z)/2;
+
+        const cyl = document.createElement('a-cylinder');
+        cyl.setAttribute('height', dist);
+        cyl.setAttribute('radius', 0.01);
+        cyl.setAttribute('position', `${mx} ${my} ${mz}`);
+
+        // جهت دهی سیلندر: از سه‌.js استفاده می‌کنیم
+        // rotation نسبت به محور Y و X تقریب زده می‌شود:
+        const yaw = Math.atan2(dx, dz) * (180/Math.PI); // حول Y
+        const pitch = Math.acos(dy / dist) * (180/Math.PI) - 90; // حول X تقريبی
+        cyl.setAttribute('rotation', `${pitch} ${yaw} 0`);
+        cyl.setAttribute('material', 'opacity:0.9; metalness:0.2; roughness:0.6;');
+        root.appendChild(cyl);
+      }
+    });
+
+    // می‌تونی پارامتر خط را از query string بگیری و بر اساس آن نقاط متفاوت بارگذاری کنی
+    (function() {
+      const params = new URLSearchParams(window.location.search);
+      const line = params.get('line') || 'sample';
+      // اگر خواستی، بر اساس "line" نقاط واقعی سپار که از سرور بگیری
+      // مثال: fetch(`/api/lines/${line}`).then(...)
+    })();
+  </script>
+</body>
+</html>
